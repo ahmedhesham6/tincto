@@ -123,7 +123,7 @@ const t3code = yield * Tincto.T3Code("T3Code", { tools, tailnet });
 
 These components need no root: `Agents`, `Repos`, `BbMachine`, and `T3Code` when
 the services of the user stay after logout already (`loginctl enable-linger`).
-`Toolchain` with apt packages or services, `Tailnet` with a join, and `Serve` need root.
+`Toolchain` with apt packages, services or `systemPath`, `Tailnet` with a join, and `Serve` need root.
 
 To share components between machines, export an Effect that yields them and returns
 what the other components need, and yield it in each machine file.
@@ -155,17 +155,17 @@ const t3code = yield * Tincto.T3Code("T3Code", { tools, tailnet, telemetry: fals
 
 ## The components
 
-| Component   | Needs              | Returns                   | What it does                                                                                    |
-| ----------- | ------------------ | ------------------------- | ----------------------------------------------------------------------------------------------- |
-| `ExeHost`   |                    | a host                    | An exe.dev VM with the name of the stack. `sshKeys` lets other persons connect to it.           |
-| `Toolchain` | `host`             | `tools`                   | apt packages, system services, and command-line tools through [mise](https://mise.jdx.dev).     |
-| `Tailnet`   | `host`             | `tailnet`                 | The machine as a device in your tailnet, with the name of the stack.                            |
-| `Serve`     | `tailnet`, `rules` |                           | The HTTPS ports of the machine in the tailnet. One for each machine.                            |
-| `Agents`    | `tools`            |                           | Instruction files of each agent, custom skills, skills from skill sources, plugins, home files. |
-| `Repos`     | `host`             | the clones                | Copies your GitHub login to the machine, and clones each repository one time.                   |
-| `T3Code`    | `tools`, `tailnet` | `url`, `pairUrl`, `serve` | The T3 Code server, with one project for each clone in `projects`. `telemetry: false` stops it. |
-| `BbMachine` | `tools`            | `hostId`                  | The machine joins a bb server on a different computer as a bb machine.                          |
-| `BbServer`  | `tools`, `tailnet` | `url`, `serve`            | A bb server on the machine, with its plugins.                                                   |
+| Component   | Needs              | Returns                   | What it does                                                                                                                                   |
+| ----------- | ------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ExeHost`   |                    | a host                    | An exe.dev VM with the name of the stack. `sshKeys` lets other persons connect to it.                                                          |
+| `Toolchain` | `host`             | `tools`                   | apt packages, system services, and command-line tools through [mise](https://mise.jdx.dev). `systemPath` links commands into `/usr/local/bin`. |
+| `Tailnet`   | `host`             | `tailnet`                 | The machine as a device in your tailnet, with the name of the stack.                                                                           |
+| `Serve`     | `tailnet`, `rules` |                           | The HTTPS ports of the machine in the tailnet. One for each machine.                                                                           |
+| `Agents`    | `tools`            |                           | Instruction files of each agent, custom skills, skills from skill sources, plugins, home files.                                                |
+| `Repos`     | `host`             | the clones                | Copies your GitHub login to the machine, and clones each repository one time.                                                                  |
+| `T3Code`    | `tools`, `tailnet` | `url`, `pairUrl`, `serve` | The T3 Code server, with one project for each clone in `projects`. `telemetry: false` stops it.                                                |
+| `BbMachine` | `tools`            | `hostId`                  | The machine joins a bb server on a different computer as a bb machine.                                                                         |
+| `BbServer`  | `tools`, `tailnet` | `url`, `serve`            | A bb server on the machine, with its plugins.                                                                                                  |
 
 Each component takes an ID as its first argument, as each Alchemy resource does:
 `Tincto.T3Code("T3Code", { … })`. The main resource of the component has that ID, and

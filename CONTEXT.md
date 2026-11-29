@@ -21,6 +21,7 @@ Terms that this repository uses. Use them in code, comments and documents.
 - **Provider**: the handlers that make a resource agree with its props (`reconcile`) and remove it (`delete`).
 - **Shell**: the Effect service that runs a command on the computer that runs the stack. All contact with exe.dev, the machine, the Tailscale API, npm and bb goes through it. Tests replace it.
 - **Tool**: one entry of the `tools` of `Toolchain`. mise installs it.
+- **System path**: `/usr/local/bin` on the machine. A command in `systemPath` of `Toolchain` gets a link there to its mise shim, so a shell with no mise finds it.
 - **Open version**: a version that is not exact, such as `24`, `latest` or an npm tag. A deploy moves it to the newest release.
 - **User service**: a systemd service of the user on the machine. T3 Code and the bb server are user services.
 
