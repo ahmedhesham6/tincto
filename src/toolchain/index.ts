@@ -1,9 +1,11 @@
 import * as Namespace from "alchemy/Namespace";
+import type * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import { after, type Host } from "../host/Host.ts";
 import { ShellLive } from "../remote/Shell.ts";
 import { AptPackages } from "./AptPackages.ts";
 import { Mise } from "./Mise.ts";
+import { SystemPath } from "./SystemPath.ts";
 import { SystemService } from "./SystemService.ts";
 import { resolveTools } from "./versions.ts";
 
@@ -20,6 +22,12 @@ export interface ToolchainConfig {
   tools?: Record<string, string>;
   /** How old a release must be before mise installs it for an open version. Default: `0s`, at once. `24h` is one day. */
   minimumReleaseAge?: string;
+  /**
+   * Commands of the tools that get a link in `/usr/local/bin` to their mise shim, so
+   * a shell with no mise finds them: a script over SSH, a cron job, a service. The
+   * link replaces an old copy of the command from a different install. Default: none.
+   */
+  systemPath?: string[];
 }
 
 /** What `Toolchain` gives to the components that need tools. */
@@ -56,7 +64,15 @@ export const Toolchain = Effect.fn("Tincto.Toolchain")(function* (id: string, pr
     refresh,
   });
 
-  const ready = after(base, mise.tools, ...services.map((service) => service.name));
+  const done: Output.Output<unknown>[] = [mise.tools, ...services.map((service) => service.name)];
+  if (props.systemPath?.length) {
+    const links = yield* SystemPath("SystemPath", {
+      sshDest: after(base, mise.tools).sshDest,
+      commands: props.systemPath,
+    }).pipe(Namespace.push(id));
+    done.push(links.commands);
+  }
+  const ready = after(base, ...done);
   return { base, host: ready, versions: tools } satisfies Tools;
 });
 

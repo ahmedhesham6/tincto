@@ -19,6 +19,7 @@ import { GitHubLogin, GitHubLoginProvider } from "./repos/GitHubLogin.ts";
 import { GitRepo, GitRepoProvider } from "./repos/GitRepo.ts";
 import { AptPackages, AptPackagesProvider } from "./toolchain/AptPackages.ts";
 import { Mise, MiseProvider } from "./toolchain/Mise.ts";
+import { SystemPath, SystemPathProvider } from "./toolchain/SystemPath.ts";
 import { SystemService, SystemServiceProvider } from "./toolchain/SystemService.ts";
 
 /** The collection that holds the provider of each resource of tincto. */
@@ -32,6 +33,7 @@ const all = [
   [AptPackages, AptPackagesProvider],
   [SystemService, SystemServiceProvider],
   [Mise, MiseProvider],
+  [SystemPath, SystemPathProvider],
   [Home, HomeProvider],
   [Skills, SkillsProvider],
   [Plugins, PluginsProvider],

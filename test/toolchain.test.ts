@@ -1,10 +1,14 @@
 import { afterAll, beforeEach, expect, test as plainTest } from "bun:test";
+import { existsSync, lstatSync, mkdirSync, readlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import * as Test from "@alchemy.run/test/Bun";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { providers } from "../src/Providers.ts";
 import { fakeMachine, run, scriptedShell } from "../src/testing.ts";
 import { AptPackages } from "../src/toolchain/AptPackages.ts";
 import { Mise, miseConfig } from "../src/toolchain/Mise.ts";
+import { SystemPath } from "../src/toolchain/SystemPath.ts";
 import { SystemService } from "../src/toolchain/SystemService.ts";
 import { resolveTools, today } from "../src/toolchain/versions.ts";
 
@@ -83,5 +87,46 @@ test.provider("Mise writes the release age setting only when the config gives on
     yield* stack.deploy(Mise("Mise", { sshDest: "box", tools: { claude: "latest" }, minimumReleaseAge: "0s" }));
     expect(machine.read(".config/mise/config.toml")).toContain('[settings]\nminimum_release_age = "0s"\n');
     expect(miseConfig({ claude: "latest" })).not.toContain("minimum_release_age");
+  }),
+);
+
+// A shim of mise on the fake machine, and the directory of the links in its home.
+const shim = (name: string) => {
+  const dir = join(machine.home, ".local/share/mise/shims");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), "");
+  return join(dir, name);
+};
+
+test.provider("SystemPath links each command to its mise shim, and replaces an old copy of the command", (stack) =>
+  Effect.gen(function* () {
+    const dir = join(machine.home, "bin");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "pi"), "an old pi");
+    const [pi, gh] = [shim("pi"), shim("gh")];
+
+    const news = { sshDest: "box", dir, commands: ["pi", "gh"] };
+    expect(yield* stack.deploy(SystemPath("SystemPath", news))).toEqual({ commands: ["pi", "gh"] });
+    expect(readlinkSync(join(dir, "pi"))).toBe(pi);
+    expect(readlinkSync(join(dir, "gh"))).toBe(gh);
+
+    // A command that the props no longer name loses its link.
+    yield* stack.deploy(SystemPath("SystemPath", { ...news, commands: ["pi"] }));
+    expect(existsSync(join(dir, "gh"))).toBe(false);
+
+    // Destroy removes only a link to the shim: a file that other software put there stays.
+    writeFileSync(join(dir, "gh"), "a different gh");
+    yield* stack.destroy();
+    expect(existsSync(join(dir, "pi"))).toBe(false);
+    expect(lstatSync(join(dir, "gh")).isFile()).toBe(true);
+  }),
+);
+
+test.provider("SystemPath fails for a command that mise has no shim for", (stack) =>
+  Effect.gen(function* () {
+    const news = { sshDest: "box", dir: join(machine.home, "bin"), commands: ["pi"] };
+    const exit = yield* stack.deploy(SystemPath("SystemPath", news)).pipe(Effect.exit);
+    expect(Exit.isFailure(exit)).toBe(true);
+    expect(String(exit)).toContain("mise has no command pi");
   }),
 );
