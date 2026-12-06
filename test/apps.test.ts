@@ -285,12 +285,12 @@ scripted.test.provider("BbMachine delete removes the bb machine, and does nothin
 
 test.provider("T3Code waits for a server that still makes its database, and then gives the pairing link", (stack) =>
   Effect.gen(function* () {
-    // The first two pairing commands come before the server is ready.
+    // The first two pairing commands come before the server is ready. As the real `t3`, the fake writes its error to stdout.
     machine.record(
       "t3",
       `case "$*" in *"pairing create"*)
   echo x >> "$HOME/tries"
-  if [ "$(wc -l < "$HOME/tries")" -lt 3 ]; then echo "ServerOwnsDatabaseError: Another T3 Code process owns the database" >&2; exit 1; fi
+  if [ "$(wc -l < "$HOME/tries")" -lt 3 ]; then echo "ERROR (#2): ServerOwnsDatabaseError: Another T3 Code process owns the database"; exit 1; fi
   echo '{"pairUrl":"https://box/pair#token=ABC123"}' ;;
 esac`,
     );
@@ -303,7 +303,7 @@ esac`,
 
 test.provider("T3Code reports a different failure of the pairing command at once", (stack) =>
   Effect.gen(function* () {
-    machine.record("t3", `case "$*" in *"pairing create"*) echo "AuthError: no access" >&2; exit 1 ;; esac`);
+    machine.record("t3", `case "$*" in *"pairing create"*) echo "ERROR (#2): AuthError: no access"; exit 1 ;; esac`);
     machine.record("sleep");
     const news = { sshDest: "box", version: "2.0.0", host: "100.1.2.3", port: 3999, publicUrl: "https://box" };
     const error = yield* Effect.flip(stack.deploy(T3Code("T3", news)));
