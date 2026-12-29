@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import type { Providers } from "../Providers.ts";
 import { provider } from "../remote/provider.ts";
 import { runScript } from "../remote/Ssh.ts";
+import { whileServerStarts } from "./T3Code.ts";
 
 export interface T3ProjectProps {
   /** SSH destination of the machine. */
@@ -22,14 +23,11 @@ export type T3Project = Resource<"App.T3Project", T3ProjectProps, { path: string
 export const T3Project = Resource<T3Project>("App.T3Project");
 
 // T3 Code fails when it has the project already. That is the wanted result, so it is not an error here.
-const add = `
-if ! out="$(T3CODE_HOME="$HOME/.t3" t3 project add "$HOME/$PROJECT_PATH" --title "$TITLE" 2>&1)"; then
-  if ! grep -q ProjectAlreadyExistsError <<< "$out"; then
-    echo "$out" >&2
-    exit 1
-  fi
-fi
-`;
+// Some versions of `t3` print the name of the error, and others only its message.
+const add = `${whileServerStarts('t3 project add "$HOME/$PROJECT_PATH" --title "$TITLE"')}
+grep -qE 'ProjectAlreadyExistsError|An active project already exists for ' "$out" "$problem" && exit 0
+cat "$out" "$problem" >&2
+exit 1`;
 
 export const T3ProjectProvider = provider(T3Project, {
   reconcile: Effect.fn(function* ({ news }) {

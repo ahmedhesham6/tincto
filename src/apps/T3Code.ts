@@ -55,22 +55,32 @@ ${userService.unitPath}
 CONF
 ${userService.start("t3code")}`;
 
-// The token is short-lived, so it can be in the state of Alchemy and in the output of the deploy.
-// On a new machine, the server makes its database at its first start. Until that is done,
-// `t3` refuses each command that reads the database, so the script tries again for one minute.
-// `t3` writes its errors to stdout, so the script reads both streams for the error.
-const pair = `
+/**
+ * A script that runs a `t3` command, and runs it again while the server
+ * starts. Until the server has made its database and listens, `t3` refuses a
+ * command that reads the database: ServerOwnsDatabaseError, or
+ * ServerAlreadyRunningError. Some versions of `t3` print the name of an error,
+ * and others only its message, on stdout or stderr. So the script looks for
+ * both, in both streams. With a large database, the start takes more than one
+ * minute, so the script tries again for three minutes. When the command
+ * succeeds, the script writes its stdout and stops. Else the output is in
+ * "$out" and "$problem" for the next lines of the script.
+ */
+export const whileServerStarts = (command: string) => `
 out="$(mktemp)"
 problem="$(mktemp)"
 trap 'rm -f "$out" "$problem"' EXIT
-for attempt in $(seq 1 30); do
-  if T3CODE_HOME="$HOME/.t3" t3 auth pairing create --ttl 1h --label tincto --base-url "$PUBLIC_URL" --json > "$out" 2> "$problem"; then
+for attempt in $(seq 1 90); do
+  if T3CODE_HOME="$HOME/.t3" ${command} > "$out" 2> "$problem"; then
     cat "$out"
     exit 0
   fi
-  grep -q ServerOwnsDatabaseError "$out" "$problem" || break
+  grep -qE 'ServerOwnsDatabaseError|ServerAlreadyRunningError|Another T3 Code process.* owns |A T3 Code server already owns ' "$out" "$problem" || break
   sleep 2
-done
+done`;
+
+// The token is short-lived, so it can be in the state of Alchemy and in the output of the deploy.
+const pair = `${whileServerStarts('t3 auth pairing create --ttl 1h --label tincto --base-url "$PUBLIC_URL" --json')}
 cat "$out" "$problem" >&2
 exit 1`;
 
