@@ -354,6 +354,49 @@ test.provider("T3Project adds the directory as a project with its title", (stack
   }),
 );
 
+test.provider("T3Project waits for a server that still starts, and then adds the project", (stack) =>
+  Effect.gen(function* () {
+    // The first two commands come while the server starts: it owns the lock, but it does not listen yet.
+    machine.record(
+      "t3",
+      `echo x >> "$HOME/tries"
+if [ "$(wc -l < "$HOME/tries")" -lt 3 ]; then echo "ERROR (#2): ServerAlreadyRunningError: A T3 Code server already owns the home"; exit 1; fi`,
+    );
+    machine.record("sleep");
+    expect(yield* stack.deploy(T3Project("Project", projectNews))).toEqual({ path: "repos/tincto" });
+    expect(machine.calls().filter((call) => call === "sleep 2")).toHaveLength(2);
+  }),
+);
+
+// These versions of `t3` print the message of an error on stderr, with no name.
+for (const message of [
+  "Another T3 Code process, usually a running server, owns /home/me/.t3/userdata, and this CLI would change its database schema.",
+  "A T3 Code server already owns /home/me/.t3/userdata. Stop that server, or use a separate T3 home.",
+]) {
+  test.provider(`T3Project waits when t3 prints only the message: ${message.slice(0, 30)}`, (stack) =>
+    Effect.gen(function* () {
+      machine.record(
+        "t3",
+        `echo x >> "$HOME/tries"
+if [ "$(wc -l < "$HOME/tries")" -lt 3 ]; then printf '\\nERROR\\n  %s\\n' "${message}" >&2; exit 1; fi`,
+      );
+      machine.record("sleep");
+      expect(yield* stack.deploy(T3Project("Project", projectNews))).toEqual({ path: "repos/tincto" });
+      expect(machine.calls().filter((call) => call === "sleep 2")).toHaveLength(2);
+    }),
+  );
+}
+
+test.provider("T3Project accepts a project that T3 Code has already when t3 prints only the message", (stack) =>
+  Effect.gen(function* () {
+    machine.bin(
+      "t3",
+      `printf '\\nERROR\\n  %s\\n' "An active project already exists for '/home/me/repos/tincto'." >&2; exit 1`,
+    );
+    expect(yield* stack.deploy(T3Project("Project", projectNews))).toEqual({ path: "repos/tincto" });
+  }),
+);
+
 test.provider("T3Project accepts a project that T3 Code has already, and reports each other failure", (stack) =>
   Effect.gen(function* () {
     machine.bin("t3", `echo "ERROR (#2): ProjectAlreadyExistsError: An active project already exists" >&2; exit 1`);
