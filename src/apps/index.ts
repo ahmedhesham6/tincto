@@ -131,13 +131,13 @@ export const BbMachine = Effect.fn("Tincto.BbMachine")(function* (
 
 /**
  * The machine as a device of Capy (capy.ai), so Capy threads can run on it. Each
- * clone in `projects` is a linked folder. Run `pairCommand` one time in a terminal
- * to pair the machine: the service starts by itself after that.
+ * clone in `projects` is a linked folder. To pair the machine, open `pairUrl`, approve
+ * it, and then confirm the account with `confirmCommand`. Needs the apt package `tmux`.
  */
 export const CapyDock = Effect.fn("Tincto.CapyDock")(function* (
   id: string,
   props: {
-    /** The machine, with curl and Git. `tools.host` also gives the threads the tools of the machine. */
+    /** The machine, with curl, Git and tmux. `tools.host` also gives the threads the tools of the machine. */
     host: Host;
     projects?: Clone[];
   },
@@ -149,7 +149,9 @@ export const CapyDock = Effect.fn("Tincto.CapyDock")(function* (
     dirs: projects.map(({ path }) => path),
   });
   return {
-    /** The command that pairs the machine with Capy. Approve the code, confirm in the terminal, then press Ctrl+C. */
-    pairCommand: dock.pairCommand,
+    /** A link that pairs the machine with Capy. Each deploy gives a new one until the machine is paired. */
+    pairUrl: dock.pairUrl,
+    /** The command that shows the last question of the pairing, after you approve the link. */
+    confirmCommand: dock.confirmCommand,
   };
 });

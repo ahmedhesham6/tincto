@@ -71,7 +71,8 @@ export const example = Effect.gen(function* () {
     t3code: t3code.url,
     t3codePair: t3code.pairUrl,
     bbMachine: bb.hostId,
-    capyPair: capy.pairCommand,
+    capyPair: capy.pairUrl,
+    capyConfirm: capy.confirmCommand,
   };
 });
 

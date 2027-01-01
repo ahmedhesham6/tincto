@@ -53,7 +53,7 @@ export default Alchemy.Stack(
 - Each other value has a default. A machine has only the components that its stack yields.
 - `ExeHost` takes `sshKeys: { <person>: "<public key>" }`: each key opens this VM only, and the person connects with `ssh <name>.exe.xyz` with no exe.dev account. `T3Code` takes `telemetry: false` to stop its product usage data.
 - A component that needs a tool names it: `Agents` needs `npm:skills`, `T3Code` needs `npm:t3`, the bb components need `npm:bb-app`. Put the tool in `tools` of `Toolchain`.
-- `CapyDock` makes the machine a device of Capy. A deploy cannot pair it: show the user the `pairCommand` that it returns, and let the user run it in a terminal. Never run it or approve the code for the user.
+- `CapyDock` makes the machine a device of Capy. A deploy cannot pair it: show the user the `pairUrl` and the `confirmCommand` that it returns. The user opens the link, approves it, and then runs the command in a terminal. Never approve the link or answer the question for the user. An old link stops: deploy again for a new one. It needs `tmux` in `apt` of `Toolchain`.
 - One machine has one `Serve`. Give it the `serve` rule of each component that returns one.
 
 ## Your own component

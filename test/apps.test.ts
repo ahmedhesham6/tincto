@@ -423,58 +423,132 @@ INSTALL`,
   );
 const capyCalls = () => machine.read("capy-calls").trim().split("\n");
 const dockUnits = ".config/systemd/user/capy-dock";
+/** What the terminal of the pairing shows. Each start of the terminal gives the next link. */
+const capyTerminal = (after = "") => {
+  machine.bin("systemd-run", `echo x >> "$HOME/links"; echo "systemd-run $*" >> "$HOME/terminals"`);
+  machine.bin(
+    "tmux",
+    `[ -f "$HOME/links" ] || exit 1
+echo "│  ▀▄█  https://capy.ai/pair?code=LINK-$(grep -c x "$HOME/links")   │"
+echo "│  Code  ABCD  │"
+${after}`,
+  );
+};
+const capyCredential = (content: object) => {
+  mkdirSync(`${machine.home}/.capy/dock`, { recursive: true });
+  writeFileSync(`${machine.home}/.capy/dock/credential.json`, JSON.stringify(content, undefined, 2));
+};
+const pairedCredential = { version: 1, deviceId: "d1", orgId: "o1", tunnel: "wss://x", token: "t", name: "tombstone" };
+const confirmCommand = "ssh -t box 'TERM=xterm-256color tmux -u -L capy-dock-pair attach'";
+const startDock = [
+  ...start("capy-dock"),
+  "systemctl --user enable capy-dock.path",
+  "systemctl --user restart capy-dock.path",
+];
 
-test.provider(
-  "CapyDock installs the CLI, links the directories, and gives the command that pairs the machine",
-  (stack) =>
-    Effect.gen(function* () {
-      capyInstaller();
-      const news = { sshDest: "box", dirs: ["repos/alpha", "repos/beta"] };
-      expect(yield* stack.deploy(CapyDock("Dock", news))).toEqual({
-        pairCommand: "ssh -t box '~/.capy/bin/capy dock'",
-      });
-      // The installer does not change the shell files: `Agents` can own them.
-      expect(machine.read("installs")).toBe("--no-modify-path\n");
-      expect(capyCalls()).toEqual([
-        `capy dock dirs add ${machine.home}/repos/alpha`,
-        `capy dock dirs add ${machine.home}/repos/beta`,
-      ]);
-      expect(machine.calls()).toEqual([
-        "curl -fsSL https://downloads.capy.ai/stable/dock/install.sh",
-        ...start("capy-dock"),
-        "systemctl --user enable capy-dock.path",
-        "systemctl --user restart capy-dock.path",
-      ]);
-      const unit = machine.read(`${dockUnits}.service`);
-      expect(unit).toContain(`ExecStart=${machine.home}/.capy/bin/capy dock\n`);
-      expect(unit).toContain(unitPath);
-      expect(machine.read(`${dockUnits}.path`)).toContain("PathChanged=%h/.capy/dock/credential.json\n");
-    }),
+test.provider("CapyDock installs the CLI, links the directories, and gives a link that pairs the machine", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    capyTerminal();
+    const news = { sshDest: "box", dirs: ["repos/alpha", "repos/beta"] };
+    expect(yield* stack.deploy(CapyDock("Dock", news))).toEqual({
+      pairUrl: "https://capy.ai/pair?code=LINK-1",
+      confirmCommand,
+    });
+    // The installer does not change the shell files: `Agents` can own them.
+    expect(machine.read("installs")).toBe("--no-modify-path\n");
+    expect(capyCalls()).toEqual([
+      `capy dock dirs add ${machine.home}/repos/alpha`,
+      `capy dock dirs add ${machine.home}/repos/beta`,
+    ]);
+    expect(machine.calls()).toEqual([
+      "curl -fsSL https://downloads.capy.ai/stable/dock/install.sh",
+      "systemctl --user stop capy-dock-pair",
+      "systemctl --user stop capy-dock",
+      ...startDock,
+      "systemctl --user stop capy-dock-pair",
+    ]);
+    const unit = machine.read(`${dockUnits}.service`);
+    expect(unit).toContain(`ExecStart=${machine.home}/.capy/bin/capy dock\n`);
+    expect(unit).toContain(unitPath);
+    expect(machine.read(`${dockUnits}.path`)).toContain("PathChanged=%h/.capy/dock/credential.json\n");
+  }),
 );
 
 test.provider("CapyDock keeps the service off until the machine has a pairing that is not revoked", (stack) =>
   Effect.gen(function* () {
     capyInstaller();
+    capyTerminal();
     yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: [] }));
     const line = machine.read(`${dockUnits}.service.d/paired.conf`).match(/^ExecCondition=(.*)$/m)![1]!;
     // systemd puts the home directory in place of %h.
     const paired = () => Bun.spawnSync(["bash", "-c", line.replaceAll("%h", machine.home)]).exitCode === 0;
-    const credential = (content: object) => {
-      mkdirSync(`${machine.home}/.capy/dock`, { recursive: true });
-      writeFileSync(`${machine.home}/.capy/dock/credential.json`, JSON.stringify(content, undefined, 2));
-    };
     expect(paired()).toBe(false);
-    credential({ version: 1, deviceId: "d1", orgId: "o1", tunnel: "wss://x", token: "t", name: "tombstone" });
+    capyCredential(pairedCredential);
     expect(paired()).toBe(true);
-    credential({ version: 1, tombstone: { deviceId: "d1", orgId: "o1" } });
+    capyCredential({ version: 1, tombstone: { deviceId: "d1", orgId: "o1" } });
     expect(paired()).toBe(false);
+  }),
+);
+
+test.provider("CapyDock gives a new link on each deploy until the machine is paired, and then no link", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    capyTerminal();
+    const dock = CapyDock("Dock", { sshDest: "box", dirs: ["repos/alpha"] });
+    yield* stack.deploy(dock);
+    const done = machine.calls().length;
+    expect((yield* stack.deploy(dock)).pairUrl).toBe("https://capy.ai/pair?code=LINK-2");
+    // Only the terminal of the pairing starts again.
+    expect(machine.calls().slice(done)).toEqual(["systemctl --user stop capy-dock-pair"]);
+
+    // The next deploy removes the old link from the state, and does not touch the service.
+    capyCredential(pairedCredential);
+    const paired = machine.calls().length;
+    expect(yield* stack.deploy(dock)).toEqual({ pairUrl: undefined, confirmCommand: undefined });
+    yield* stack.deploy(dock);
+    // Also when a deploy updates each resource, for example after an update of the tools.
+    yield* stack.deploy(dock, { force: true });
+    expect(machine.calls().slice(paired)).toEqual([]);
+    expect(machine.read("links")).toBe("x\nx\n");
+
+    // A revoked device needs a new link.
+    capyCredential({ version: 1, tombstone: { deviceId: "d1", orgId: "o1" } });
+    expect((yield* stack.deploy(dock)).pairUrl).toBe("https://capy.ai/pair?code=LINK-3");
+  }),
+);
+
+test.provider("CapyDock keeps a link that a person approved and did not confirm yet", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    capyTerminal();
+    const dock = CapyDock("Dock", { sshDest: "box", dirs: [] });
+    const first = yield* stack.deploy(dock);
+    capyTerminal('echo "◇  Approved in Acme as box"');
+    expect(yield* stack.deploy(dock, { force: true })).toEqual(first);
+    expect(machine.read("links")).toBe("x\n");
+  }),
+);
+
+test.provider("CapyDock fails with a clear message when the terminal shows no link", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    machine.record("sleep");
+    machine.record("systemd-run");
+    machine.bin("tmux", "exit 1");
+    const error = yield* Effect.flip(stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: [] })));
+    expect(String(error)).toContain("capy dock did not show a pairing link");
+    // The terminal does not stay.
+    expect(machine.calls().at(-1)).toBe("systemctl --user stop capy-dock-pair");
   }),
 );
 
 test.provider("CapyDock stops the service to change the directories, and does not install the CLI again", (stack) =>
   Effect.gen(function* () {
     capyInstaller();
+    capyTerminal();
     yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/alpha", "repos/beta"] }));
+    capyCredential(pairedCredential);
     const done = machine.calls().length;
     yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/beta", "repos/gamma"] }));
     expect(capyCalls().slice(2)).toEqual([
@@ -483,10 +557,9 @@ test.provider("CapyDock stops the service to change the directories, and does no
       `capy dock dirs add ${machine.home}/repos/gamma`,
     ]);
     expect(machine.calls().slice(done)).toEqual([
+      "systemctl --user stop capy-dock-pair",
       "systemctl --user stop capy-dock",
-      ...start("capy-dock"),
-      "systemctl --user enable capy-dock.path",
-      "systemctl --user restart capy-dock.path",
+      ...startDock,
     ]);
   }),
 );
@@ -494,12 +567,13 @@ test.provider("CapyDock stops the service to change the directories, and does no
 test.provider("CapyDock destroy removes the units, the links and the CLI, and keeps the pairing", (stack) =>
   Effect.gen(function* () {
     capyInstaller();
+    capyTerminal();
     yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/alpha"] }));
-    mkdirSync(`${machine.home}/.capy/dock`, { recursive: true });
-    writeFileSync(`${machine.home}/.capy/dock/credential.json`, "{}");
+    capyCredential(pairedCredential);
     const done = machine.calls().length;
     yield* stack.destroy();
     expect(machine.calls().slice(done)).toEqual([
+      "systemctl --user stop capy-dock-pair",
       "systemctl --user disable --now capy-dock.path",
       "systemctl --user stop capy-dock",
       ...stop("capy-dock"),

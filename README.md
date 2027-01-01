@@ -155,18 +155,18 @@ const t3code = yield * Tincto.T3Code("T3Code", { tools, tailnet, telemetry: fals
 
 ## The components
 
-| Component   | Needs              | Returns                   | What it does                                                                                                                                   |
-| ----------- | ------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ExeHost`   |                    | a host                    | An exe.dev VM with the name of the stack. `sshKeys` lets other persons connect to it.                                                          |
-| `Toolchain` | `host`             | `tools`                   | apt packages, system services, and command-line tools through [mise](https://mise.jdx.dev). `systemPath` links commands into `/usr/local/bin`. |
-| `Tailnet`   | `host`             | `tailnet`                 | The machine as a device in your tailnet, with the name of the stack.                                                                           |
-| `Serve`     | `tailnet`, `rules` |                           | The HTTPS ports of the machine in the tailnet. One for each machine.                                                                           |
-| `Agents`    | `tools`            |                           | Instruction files of each agent, custom skills, skills from skill sources, plugins, home files.                                                |
-| `Repos`     | `host`             | the clones                | Copies your GitHub login to the machine, and clones each repository one time.                                                                  |
-| `T3Code`    | `tools`, `tailnet` | `url`, `pairUrl`, `serve` | The T3 Code server, with one project for each clone in `projects`. `telemetry: false` stops it.                                                |
-| `BbMachine` | `tools`            | `hostId`                  | The machine joins a bb server on a different computer as a bb machine.                                                                         |
-| `BbServer`  | `tools`, `tailnet` | `url`, `serve`            | A bb server on the machine, with its plugins.                                                                                                  |
-| `CapyDock`  | `host`             | `pairCommand`             | The machine as a device of [Capy](https://capy.ai), with one linked folder for each clone in `projects`. You pair it one time.                 |
+| Component   | Needs              | Returns                     | What it does                                                                                                                                   |
+| ----------- | ------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ExeHost`   |                    | a host                      | An exe.dev VM with the name of the stack. `sshKeys` lets other persons connect to it.                                                          |
+| `Toolchain` | `host`             | `tools`                     | apt packages, system services, and command-line tools through [mise](https://mise.jdx.dev). `systemPath` links commands into `/usr/local/bin`. |
+| `Tailnet`   | `host`             | `tailnet`                   | The machine as a device in your tailnet, with the name of the stack.                                                                           |
+| `Serve`     | `tailnet`, `rules` |                             | The HTTPS ports of the machine in the tailnet. One for each machine.                                                                           |
+| `Agents`    | `tools`            |                             | Instruction files of each agent, custom skills, skills from skill sources, plugins, home files.                                                |
+| `Repos`     | `host`             | the clones                  | Copies your GitHub login to the machine, and clones each repository one time.                                                                  |
+| `T3Code`    | `tools`, `tailnet` | `url`, `pairUrl`, `serve`   | The T3 Code server, with one project for each clone in `projects`. `telemetry: false` stops it.                                                |
+| `BbMachine` | `tools`            | `hostId`                    | The machine joins a bb server on a different computer as a bb machine.                                                                         |
+| `BbServer`  | `tools`, `tailnet` | `url`, `serve`              | A bb server on the machine, with its plugins.                                                                                                  |
+| `CapyDock`  | `host`             | `pairUrl`, `confirmCommand` | The machine as a device of [Capy](https://capy.ai), with one linked folder for each clone in `projects`. You pair it one time.                 |
 
 Each component takes an ID as its first argument, as each Alchemy resource does:
 `Tincto.T3Code("T3Code", { … })`. The main resource of the component has that ID, and
@@ -185,22 +185,27 @@ no such tool stops the plan.
 
 `CapyDock` installs the [Capy Dock CLI](https://docs.capy.ai/dock) and runs it as a service of
 the user, so Capy threads can run on the machine. Threads can read and change all that this user can.
+It needs `tmux`: add it to `apt` of `Toolchain`.
 
 ```ts
 const capy = yield * Tincto.CapyDock("CapyDock", { host: tools.host, projects: clones });
-return { capyPair: capy.pairCommand };
+return { capyPair: capy.pairUrl, capyConfirm: capy.confirmCommand };
 ```
 
-A deploy cannot pair the machine: only you can, in a terminal. Until then the service is off, and the deploy succeeds.
+Only you can pair the machine. Until then the service is off, and the deploy succeeds.
 
-1. Run the command that the deploy prints: `ssh -t <machine> '~/.capy/bin/capy dock'`.
-2. Open the link, approve the code, and confirm in the terminal.
-3. When the terminal shows `Connected`, press Ctrl+C. The service starts in some seconds, and also after each boot.
+1. Open the link that the deploy prints (`capyPair`), and approve it. @@LIFE@@
+2. Run the command that the deploy prints (`capyConfirm`). It shows the organization and the device name. Confirm only if they are yours.
+   The service then starts, and the command stops. The service also starts after each boot.
 
-Do the same again after you revoke the device in the settings of Capy. Some more facts:
+The link stopped, or you did not use it? Deploy again: each deploy makes a new link until the machine is
+paired. The same is true after you revoke the device in the settings of Capy. Some more facts:
 
+- The link is in the output of the deploy and in the state of Alchemy, as the link of `T3Code` is. It is not a login: a person who
+  opens it can only offer the machine to their own account, and you see that account before you confirm. Do not confirm a link that
+  you did not approve. The first deploy after the pairing removes the link from the state.
+- On a paired machine, a deploy makes no link. It restarts the service only when `projects` or the service itself changed.
 - A deploy installs the CLI one time. To update it, run `~/.capy/bin/capy dock update` on the machine: that starts the service again.
-- A change of `projects` stops the service for a moment. Stop a `capy dock` that runs in a terminal before such a deploy.
 - Logs: `journalctl --user -u capy-dock`. State: `~/.capy/bin/capy dock status`.
 - Destroy removes the service, the links to the folders and the CLI. It keeps the pairing in `~/.capy/dock` and the worktrees
   of the threads in `~/.capy/worktrees`. To end the pairing, revoke the device in the settings of Capy.
