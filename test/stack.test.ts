@@ -149,7 +149,6 @@ esac`,
   );
   machine.record("capy");
   // The terminal of the pairing shows the link.
-  machine.bin("systemd-run", "exit 0");
   machine.bin("tmux", 'echo "https://capy.ai/pair?code=ABC123"');
   // The bb server of this computer answers that the bb machine is active already.
   machine.record(

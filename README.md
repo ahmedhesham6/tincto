@@ -194,7 +194,7 @@ return { capyPair: capy.pairUrl, capyConfirm: capy.confirmCommand };
 
 Only you can pair the machine. Until then the service is off, and the deploy succeeds.
 
-1. Open the link that the deploy prints (`capyPair`), and approve it. @@LIFE@@
+1. Open the link that the deploy prints (`capyPair`), and approve it. The link stops after five minutes.
 2. Run the command that the deploy prints (`capyConfirm`). It shows the organization and the device name. Confirm only if they are yours.
    The service then starts, and the command stops. The service also starts after each boot.
 

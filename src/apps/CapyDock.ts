@@ -14,7 +14,7 @@ export interface CapyDockProps {
 }
 
 export interface CapyDockAttributes {
-  /** A link that pairs the machine with Capy. It stops after some minutes. No value when the machine is paired. */
+  /** A link that pairs the machine with Capy. It stops after five minutes. No value when the machine is paired. */
   pairUrl: string | undefined;
   /** The command that shows the question of `capy dock` after you approve the link. No value when the machine is paired. */
   confirmCommand: string | undefined;
@@ -32,7 +32,7 @@ export const CapyDock = Resource<CapyDock>("App.CapyDock");
 
 // `capy dock update` starts only a service with this name again.
 const service = "capy-dock";
-// The transient unit that holds the terminal of a pairing, and the name of its tmux server.
+// The unit that holds the terminal of a pairing, and the name of its tmux server.
 const pairing = "capy-dock-pair";
 const capy = '"$HOME/.capy/bin/capy"';
 const units = '"$HOME/.config/systemd/user"';
@@ -93,7 +93,18 @@ PathChanged=%h/.capy/dock/credential.json
 [Install]
 WantedBy=default.target
 UNIT
-wanted="$( (cat ${units}/${service}.service ${units}/${service}.service.d/paired.conf ${units}/${service}.path; echo "$LINK") | cksum)"
+# \`capy dock\` shows the link only in a terminal. tmux is that terminal, and it waits there for the person.
+cat > ${units}/${pairing}.service <<UNIT
+# Managed by tincto (App.CapyDock).
+[Unit]
+Description=The terminal that pairs the machine with Capy
+
+[Service]
+Type=forking
+${userService.unitPath}
+ExecStart=/usr/bin/env tmux -u -L ${pairing} -f /dev/null new-session -d -x 120 -y 50 "$HOME/.capy/bin/capy dock"
+UNIT
+wanted="$( (cat ${units}/${service}.service ${units}/${service}.service.d/paired.conf ${units}/${service}.path ${units}/${pairing}.service; echo "$LINK") | cksum)"
 if [ "$installed" = no ] || [ "$wanted" != "$(cat ${record} 2>/dev/null)" ]; then
   ${stopPairing}
   ${stop}
@@ -108,16 +119,12 @@ if [ "$installed" = no ] || [ "$wanted" != "$(cat ${record} 2>/dev/null)" ]; the
 fi
 ${printState}`;
 
-// `capy dock` shows the link only in a terminal. tmux is that terminal, and it waits there for the person. A
-// unit of its own keeps it on after this SSH session, and lets the service stop it.
 const pair = `
 if ! command -v tmux >/dev/null; then
   echo 'CapyDock needs tmux to pair the machine. Add "tmux" to \`apt\` of Toolchain.' >&2
   exit 1
 fi
-${stopPairing}
-systemd-run --user --quiet --collect --unit=${pairing} --property=Type=forking \\
-  "$(command -v tmux)" -u -L ${pairing} -f /dev/null new-session -d -x 120 -y 50 "$HOME/.capy/bin/capy dock"
+systemctl --user restart ${pairing}
 for attempt in $(seq 1 30); do
   url="$(tmux -L ${pairing} capture-pane -p -J 2>/dev/null | grep -oE 'https://[A-Za-z0-9./?=&_%#:~+-]+' | head -n 1 || true)"
   if [ -n "$url" ]; then echo "pairing: $url"; exit 0; fi
@@ -130,7 +137,7 @@ exit 1`;
 const uninstall = `
 ${stopPairing}
 systemctl --user disable --now ${service}.path || true
-rm -f ${units}/${service}.path
+rm -f ${units}/${service}.path ${units}/${pairing}.service
 ${stop} || true
 ${unlink}
 (${userService.remove(service)}) || true

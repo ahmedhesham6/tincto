@@ -425,7 +425,7 @@ const capyCalls = () => machine.read("capy-calls").trim().split("\n");
 const dockUnits = ".config/systemd/user/capy-dock";
 /** What the terminal of the pairing shows. Each start of the terminal gives the next link. */
 const capyTerminal = (after = "") => {
-  machine.bin("systemd-run", `echo x >> "$HOME/links"; echo "systemd-run $*" >> "$HOME/terminals"`);
+  machine.record("systemctl", `if [ "$*" = "--user restart capy-dock-pair" ]; then echo x >> "$HOME/links"; fi`);
   machine.bin(
     "tmux",
     `[ -f "$HOME/links" ] || exit 1
@@ -466,7 +466,7 @@ test.provider("CapyDock installs the CLI, links the directories, and gives a lin
       "systemctl --user stop capy-dock-pair",
       "systemctl --user stop capy-dock",
       ...startDock,
-      "systemctl --user stop capy-dock-pair",
+      "systemctl --user restart capy-dock-pair",
     ]);
     const unit = machine.read(`${dockUnits}.service`);
     expect(unit).toContain(`ExecStart=${machine.home}/.capy/bin/capy dock\n`);
@@ -500,7 +500,7 @@ test.provider("CapyDock gives a new link on each deploy until the machine is pai
     const done = machine.calls().length;
     expect((yield* stack.deploy(dock)).pairUrl).toBe("https://capy.ai/pair?code=LINK-2");
     // Only the terminal of the pairing starts again.
-    expect(machine.calls().slice(done)).toEqual(["systemctl --user stop capy-dock-pair"]);
+    expect(machine.calls().slice(done)).toEqual(["systemctl --user restart capy-dock-pair"]);
 
     // The next deploy removes the old link from the state, and does not touch the service.
     capyCredential(pairedCredential);
@@ -534,7 +534,6 @@ test.provider("CapyDock fails with a clear message when the terminal shows no li
   Effect.gen(function* () {
     capyInstaller();
     machine.record("sleep");
-    machine.record("systemd-run");
     machine.bin("tmux", "exit 1");
     const error = yield* Effect.flip(stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: [] })));
     expect(String(error)).toContain("capy dock did not show a pairing link");
@@ -579,7 +578,8 @@ test.provider("CapyDock destroy removes the units, the links and the CLI, and ke
       ...stop("capy-dock"),
     ]);
     expect(capyCalls().at(-1)).toBe(`capy dock dirs remove ${machine.home}/repos/alpha`);
-    for (const file of [".service", ".service.d", ".path"]) expect(machine.has(dockUnits + file)).toBe(false);
+    for (const file of [".service", ".service.d", ".path", "-pair.service"])
+      expect(machine.has(dockUnits + file)).toBe(false);
     expect(machine.has(".capy/bin/capy")).toBe(false);
     expect(machine.has(".capy/dock-install")).toBe(false);
     expect(machine.has(".capy/dock/credential.json")).toBe(true);
