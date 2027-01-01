@@ -1,7 +1,7 @@
 import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
-import { after } from "../host/Host.ts";
+import { after, type Host } from "../host/Host.ts";
 import { machineName } from "../host/index.ts";
 import type { ServeRequest, Tailnet } from "../network/index.ts";
 import type { Clone } from "../repos/index.ts";
@@ -9,6 +9,7 @@ import { type Tools, toolVersion } from "../toolchain/index.ts";
 import { BbMachine as BbMachineResource } from "./BbMachine.ts";
 import { BbPlugin } from "./BbPlugin.ts";
 import { BbServer as BbServerResource } from "./BbServer.ts";
+import { CapyDock as CapyDockResource } from "./CapyDock.ts";
 import { T3Code as T3CodeResource } from "./T3Code.ts";
 import { T3Project } from "./T3Project.ts";
 
@@ -126,4 +127,29 @@ export const BbMachine = Effect.fn("Tincto.BbMachine")(function* (
     serverSsh: props.serverSsh,
   });
   return { hostId: machine.hostId };
+});
+
+/**
+ * The machine as a device of Capy (capy.ai), so Capy threads can run on it. Each
+ * clone in `projects` is a linked folder. Run `pairCommand` one time in a terminal
+ * to pair the machine: the service starts by itself after that.
+ */
+export const CapyDock = Effect.fn("Tincto.CapyDock")(function* (
+  id: string,
+  props: {
+    /** The machine, with curl and Git. `tools.host` also gives the threads the tools of the machine. */
+    host: Host;
+    projects?: Clone[];
+  },
+) {
+  const projects = props.projects ?? [];
+  const dock = yield* CapyDockResource(id, {
+    // After the clones: Capy refuses a folder that is not there.
+    sshDest: after(props.host, ...projects.map(({ cloned }) => cloned)).sshDest,
+    dirs: projects.map(({ path }) => path),
+  });
+  return {
+    /** The command that pairs the machine with Capy. Approve the code, confirm in the terminal, then press Ctrl+C. */
+    pairCommand: dock.pairCommand,
+  };
 });

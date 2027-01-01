@@ -62,6 +62,7 @@ export const example = Effect.gen(function* () {
   });
   const t3code = yield* Tincto.T3Code("T3Code", { tools, tailnet, port: 3999, servePort: 9443, projects: clones });
   const bb = yield* Tincto.BbMachine("BbMachine", { tools });
+  const capy = yield* Tincto.CapyDock("CapyDock", { host: tools.host, projects: clones });
   yield* Tincto.Serve("Serve", { tailnet, rules: [t3code.serve] });
 
   return {
@@ -70,6 +71,7 @@ export const example = Effect.gen(function* () {
     t3code: t3code.url,
     t3codePair: t3code.pairUrl,
     bbMachine: bb.hostId,
+    capyPair: capy.pairCommand,
   };
 });
 
