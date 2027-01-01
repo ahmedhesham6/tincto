@@ -8,6 +8,7 @@ import { Skills, SkillsProvider } from "./agents/Skills.ts";
 import { BbMachine, BbMachineProvider } from "./apps/BbMachine.ts";
 import { BbPlugin, BbPluginProvider } from "./apps/BbPlugin.ts";
 import { BbServer, BbServerProvider } from "./apps/BbServer.ts";
+import { CapyDock, CapyDockProvider } from "./apps/CapyDock.ts";
 import { T3Code, T3CodeProvider } from "./apps/T3Code.ts";
 import { T3Project, T3ProjectProvider } from "./apps/T3Project.ts";
 import { TailscaleServe, TailscaleServeProvider } from "./apps/TailscaleServe.ts";
@@ -44,6 +45,7 @@ const all = [
   [BbServer, BbServerProvider],
   [BbPlugin, BbPluginProvider],
   [BbMachine, BbMachineProvider],
+  [CapyDock, CapyDockProvider],
   [TailscaleServe, TailscaleServeProvider],
 ] as const;
 

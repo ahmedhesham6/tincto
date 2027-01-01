@@ -7,7 +7,7 @@ Terms that this repository uses. Use them in code, comments and documents.
 - **Dev environment**: the result of a deploy. A machine with each component of its machine file.
 - **Machine**: the computer that the dev environment is on. One machine has one name.
 - **Machine file**: `machines/<name>.ts` in the project of a person. The Alchemy stack of one machine. The name of the stack is the name of the machine.
-- **Component**: a set of resources that a machine can have or not have: `ExeHost`, `Toolchain`, `Tailnet`, `Serve`, `Agents`, `Repos`, `T3Code`, `BbMachine`, `BbServer`. An Effect that a stack yields. Its first argument is its ID: the main resource of the component has that ID, and the other resources are below it (`Repos/tincto`). It takes what it needs as props and returns what other components can use.
+- **Component**: a set of resources that a machine can have or not have: `ExeHost`, `Toolchain`, `Tailnet`, `Serve`, `Agents`, `Repos`, `T3Code`, `BbMachine`, `BbServer`, `CapyDock`. An Effect that a stack yields. Its first argument is its ID: the main resource of the component has that ID, and the other resources are below it (`Repos/tincto`). It takes what it needs as props and returns what other components can use.
 - **Tools**: what `Toolchain` returns: the host after all tools, and the version of each tool.
 - **Tailnet**: what the component `Tailnet` returns: the device, its tags, and the host after it is in the tailnet.
 - **Library**: this repository, the npm package. It is built on Alchemy and has only components, their resources and `providers()`. A person writes a normal Alchemy stack. The machine files of a person are in a repository of their own.
@@ -23,7 +23,7 @@ Terms that this repository uses. Use them in code, comments and documents.
 - **Tool**: one entry of the `tools` of `Toolchain`. mise installs it.
 - **System path**: `/usr/local/bin` on the machine. A command in `systemPath` of `Toolchain` gets a link there to its mise shim, so a shell with no mise finds it.
 - **Open version**: a version that is not exact, such as `24`, `latest` or an npm tag. A deploy moves it to the newest release.
-- **User service**: a systemd service of the user on the machine. T3 Code and the bb server are user services.
+- **User service**: a systemd service of the user on the machine. T3 Code, the bb server and the Capy dock are user services.
 
 ## Agents
 
@@ -46,6 +46,8 @@ Terms that this repository uses. Use them in code, comments and documents.
 - **Serve rule**: one HTTPS port of the machine in the tailnet, and the local address that it sends requests to. With Funnel, the port is public.
 - **bb server**: a bb app server on the machine.
 - **bb machine**: the machine as an execution machine of a bb server on a different computer. Not the same as a bb server.
+- **Capy dock**: the Capy Dock CLI (`capy dock`) as a user service on the machine. With it, the machine is a device of Capy that threads run on. Not the same as a device of the tailnet.
+- **Pair**: to connect a Capy dock to the Capy account of a person. Only a person can do it, in a terminal on the machine.
 - **Enroll**: to connect a bb machine to its bb server with the enrollment command of bb.
 
 ## Tests

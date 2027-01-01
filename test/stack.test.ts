@@ -139,7 +139,15 @@ test("a deploy runs each resource after the resources that it needs, and a secon
 case "$*" in *"pairing create"*) echo '{"credential":"ABC123","pairUrl":"'"$9"'/pair#token=ABC123"}' ;; esac`,
   );
   // The Tailscale API, which destroy uses to remove the device, answers 200.
-  machine.record("curl", 'case "$*" in *--config*) cat >/dev/null; printf "\\n200" ;; esac');
+  // The installer of Capy puts `capy` on the machine.
+  machine.record(
+    "curl",
+    `case "$*" in
+  *--config*) cat >/dev/null; printf "\\n200" ;;
+  *dock/install.sh*) echo 'mkdir -p "$HOME/.capy/bin"; ln -sf "$(command -v capy)" "$HOME/.capy/bin/capy"' ;;
+esac`,
+  );
+  machine.record("capy");
   // The bb server of this computer answers that the bb machine is active already.
   machine.record(
     "bb",
@@ -186,6 +194,12 @@ case "$*" in *"pairing create"*) echo '{"credential":"ABC123","pairUrl":"'"$9"'/
   const project = `t3 project add ${machine.home}/repos/alpha --title alpha`;
   expect(at("systemctl --user restart t3code")).toBeLessThan(at(project));
   expect(calls.findIndex((call) => call.endsWith(`${machine.home}/repos/alpha`))).toBeLessThan(at(project));
+  // Each repository is a linked folder of the Capy dock, after its clone. The deploy shows the command that pairs the machine.
+  const folder = `capy dock dirs add ${machine.home}/repos/alpha`;
+  expect(
+    calls.findIndex((call) => call.endsWith(`clone https://github.com/example/alpha.git ${machine.home}/repos/alpha`)),
+  ).toBeLessThan(at(folder));
+  expect(first.output).toContain("ssh -t box '~/.capy/bin/capy dock'");
   // The GitHub login is on the machine before the clones.
   expect(at("gh auth login")).toBeLessThan(at("git -c http.https://github.com/.extraheader"));
   expect(machine.read(".config/mise/config.toml")).toContain('"npm:t3" = "1.2.3"');
@@ -199,6 +213,7 @@ case "$*" in *"pairing create"*) echo '{"credential":"ABC123","pairUrl":"'"$9"'/
   expect(machine.has(".claude/skills/hello")).toBe(false);
   expect(machine.calls()).toContain("systemctl --user disable --now t3code");
   expect(machine.calls()).toContain("bb machine remove host_1 --yes");
+  expect(machine.has(".config/systemd/user/capy-dock.service")).toBe(false);
   expect(machine.calls()).toContain("curl --silent --show-error --max-time 30 --config -");
 }, 180_000);
 

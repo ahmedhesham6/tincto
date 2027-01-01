@@ -1,6 +1,6 @@
 // The components: what a stack yields.
 export { type AgentConfig, Agents, type AgentsConfig } from "./agents/index.ts";
-export { BbMachine, BbServer, T3Code } from "./apps/index.ts";
+export { BbMachine, BbServer, CapyDock, T3Code } from "./apps/index.ts";
 export type { ServeRule } from "./apps/TailscaleServe.ts";
 export { after, type Host } from "./host/Host.ts";
 export { ExeHost, machineName } from "./host/index.ts";

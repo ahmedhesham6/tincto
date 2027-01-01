@@ -121,7 +121,7 @@ yield *
 const t3code = yield * Tincto.T3Code("T3Code", { tools, tailnet });
 ```
 
-These components need no root: `Agents`, `Repos`, `BbMachine`, and `T3Code` when
+These components need no root: `Agents`, `Repos`, `BbMachine`, and `T3Code` and `CapyDock` when
 the services of the user stay after logout already (`loginctl enable-linger`).
 `Toolchain` with apt packages, services or `systemPath`, `Tailnet` with a join, and `Serve` need root.
 
@@ -166,6 +166,7 @@ const t3code = yield * Tincto.T3Code("T3Code", { tools, tailnet, telemetry: fals
 | `T3Code`    | `tools`, `tailnet` | `url`, `pairUrl`, `serve` | The T3 Code server, with one project for each clone in `projects`. `telemetry: false` stops it.                                                |
 | `BbMachine` | `tools`            | `hostId`                  | The machine joins a bb server on a different computer as a bb machine.                                                                         |
 | `BbServer`  | `tools`, `tailnet` | `url`, `serve`            | A bb server on the machine, with its plugins.                                                                                                  |
+| `CapyDock`  | `host`             | `pairCommand`             | The machine as a device of [Capy](https://capy.ai), with one linked folder for each clone in `projects`. You pair it one time.                 |
 
 Each component takes an ID as its first argument, as each Alchemy resource does:
 `Tincto.T3Code("T3Code", { … })`. The main resource of the component has that ID, and
@@ -179,6 +180,30 @@ resources that made the host that you give it, so the props give the run order.
 A component that needs a tool names it: `Agents` needs `npm:skills`, `T3Code` needs
 `npm:t3`, and the bb components need `npm:bb-app`. A stack that yields the component with
 no such tool stops the plan.
+
+### Pair a machine with Capy
+
+`CapyDock` installs the [Capy Dock CLI](https://docs.capy.ai/dock) and runs it as a service of
+the user, so Capy threads can run on the machine. Threads can read and change all that this user can.
+
+```ts
+const capy = yield * Tincto.CapyDock("CapyDock", { host: tools.host, projects: clones });
+return { capyPair: capy.pairCommand };
+```
+
+A deploy cannot pair the machine: only you can, in a terminal. Until then the service is off, and the deploy succeeds.
+
+1. Run the command that the deploy prints: `ssh -t <machine> '~/.capy/bin/capy dock'`.
+2. Open the link, approve the code, and confirm in the terminal.
+3. When the terminal shows `Connected`, press Ctrl+C. The service starts in some seconds, and also after each boot.
+
+Do the same again after you revoke the device in the settings of Capy. Some more facts:
+
+- A deploy installs the CLI one time. To update it, run `~/.capy/bin/capy dock update` on the machine: that starts the service again.
+- A change of `projects` stops the service for a moment. Stop a `capy dock` that runs in a terminal before such a deploy.
+- Logs: `journalctl --user -u capy-dock`. State: `~/.capy/bin/capy dock status`.
+- Destroy removes the service, the links to the folders and the CLI. It keeps the pairing in `~/.capy/dock` and the worktrees
+  of the threads in `~/.capy/worktrees`. To end the pairing, revoke the device in the settings of Capy.
 
 ## Your own components
 

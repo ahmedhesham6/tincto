@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, expect, test as plainTest } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import * as Test from "@alchemy.run/test/Bun";
 import * as Effect from "effect/Effect";
 import { BbMachine } from "../src/apps/BbMachine.ts";
 import { BbPlugin } from "../src/apps/BbPlugin.ts";
 import { BbServer } from "../src/apps/BbServer.ts";
+import { CapyDock } from "../src/apps/CapyDock.ts";
 import { pluginName } from "../src/apps/index.ts";
 import { T3Code } from "../src/apps/T3Code.ts";
 import { T3Project } from "../src/apps/T3Project.ts";
@@ -405,5 +407,116 @@ test.provider("T3Project accepts a project that T3 Code has already, and reports
     machine.bin("t3", `echo "ERROR (#2): WorkspaceRootNotExistsError: Workspace root does not exist" >&2; exit 1`);
     const error = yield* Effect.flip(stack.deploy(T3Project("Project", projectNews), { force: true }));
     expect(String(error)).toContain("Workspace root does not exist");
+  }),
+);
+
+// The installer of Capy, and the `capy` that it puts on the machine. Both record their calls.
+const capyInstaller = () =>
+  machine.record(
+    "curl",
+    `cat <<'INSTALL'
+mkdir -p "$HOME/.capy/bin" "$HOME/.capy/dock-install/1.0.0"
+echo "$*" >> "$HOME/installs"
+printf '#!/bin/bash\\necho "capy $*" >> "$HOME/capy-calls"\\ncat > /dev/null\\n' > "$HOME/.capy/bin/capy"
+chmod +x "$HOME/.capy/bin/capy"
+INSTALL`,
+  );
+const capyCalls = () => machine.read("capy-calls").trim().split("\n");
+const dockUnits = ".config/systemd/user/capy-dock";
+
+test.provider(
+  "CapyDock installs the CLI, links the directories, and gives the command that pairs the machine",
+  (stack) =>
+    Effect.gen(function* () {
+      capyInstaller();
+      const news = { sshDest: "box", dirs: ["repos/alpha", "repos/beta"] };
+      expect(yield* stack.deploy(CapyDock("Dock", news))).toEqual({
+        pairCommand: "ssh -t box '~/.capy/bin/capy dock'",
+      });
+      // The installer does not change the shell files: `Agents` can own them.
+      expect(machine.read("installs")).toBe("--no-modify-path\n");
+      expect(capyCalls()).toEqual([
+        `capy dock dirs add ${machine.home}/repos/alpha`,
+        `capy dock dirs add ${machine.home}/repos/beta`,
+      ]);
+      expect(machine.calls()).toEqual([
+        "curl -fsSL https://downloads.capy.ai/stable/dock/install.sh",
+        ...start("capy-dock"),
+        "systemctl --user enable capy-dock.path",
+        "systemctl --user restart capy-dock.path",
+      ]);
+      const unit = machine.read(`${dockUnits}.service`);
+      expect(unit).toContain(`ExecStart=${machine.home}/.capy/bin/capy dock\n`);
+      expect(unit).toContain(unitPath);
+      expect(machine.read(`${dockUnits}.path`)).toContain("PathChanged=%h/.capy/dock/credential.json\n");
+    }),
+);
+
+test.provider("CapyDock keeps the service off until the machine has a pairing that is not revoked", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: [] }));
+    const line = machine.read(`${dockUnits}.service.d/paired.conf`).match(/^ExecCondition=(.*)$/m)![1]!;
+    // systemd puts the home directory in place of %h.
+    const paired = () => Bun.spawnSync(["bash", "-c", line.replaceAll("%h", machine.home)]).exitCode === 0;
+    const credential = (content: object) => {
+      mkdirSync(`${machine.home}/.capy/dock`, { recursive: true });
+      writeFileSync(`${machine.home}/.capy/dock/credential.json`, JSON.stringify(content, undefined, 2));
+    };
+    expect(paired()).toBe(false);
+    credential({ version: 1, deviceId: "d1", orgId: "o1", tunnel: "wss://x", token: "t", name: "tombstone" });
+    expect(paired()).toBe(true);
+    credential({ version: 1, tombstone: { deviceId: "d1", orgId: "o1" } });
+    expect(paired()).toBe(false);
+  }),
+);
+
+test.provider("CapyDock stops the service to change the directories, and does not install the CLI again", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/alpha", "repos/beta"] }));
+    const done = machine.calls().length;
+    yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/beta", "repos/gamma"] }));
+    expect(capyCalls().slice(2)).toEqual([
+      `capy dock dirs remove ${machine.home}/repos/alpha`,
+      `capy dock dirs add ${machine.home}/repos/beta`,
+      `capy dock dirs add ${machine.home}/repos/gamma`,
+    ]);
+    expect(machine.calls().slice(done)).toEqual([
+      "systemctl --user stop capy-dock",
+      ...start("capy-dock"),
+      "systemctl --user enable capy-dock.path",
+      "systemctl --user restart capy-dock.path",
+    ]);
+  }),
+);
+
+test.provider("CapyDock destroy removes the units, the links and the CLI, and keeps the pairing", (stack) =>
+  Effect.gen(function* () {
+    capyInstaller();
+    yield* stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: ["repos/alpha"] }));
+    mkdirSync(`${machine.home}/.capy/dock`, { recursive: true });
+    writeFileSync(`${machine.home}/.capy/dock/credential.json`, "{}");
+    const done = machine.calls().length;
+    yield* stack.destroy();
+    expect(machine.calls().slice(done)).toEqual([
+      "systemctl --user disable --now capy-dock.path",
+      "systemctl --user stop capy-dock",
+      ...stop("capy-dock"),
+    ]);
+    expect(capyCalls().at(-1)).toBe(`capy dock dirs remove ${machine.home}/repos/alpha`);
+    for (const file of [".service", ".service.d", ".path"]) expect(machine.has(dockUnits + file)).toBe(false);
+    expect(machine.has(".capy/bin/capy")).toBe(false);
+    expect(machine.has(".capy/dock-install")).toBe(false);
+    expect(machine.has(".capy/dock/credential.json")).toBe(true);
+  }),
+);
+
+test.provider("CapyDock fails when the installer does not download", (stack) =>
+  Effect.gen(function* () {
+    machine.bin("curl", "echo 'curl: (22) 404' >&2; exit 22");
+    const error = yield* Effect.flip(stack.deploy(CapyDock("Dock", { sshDest: "box", dirs: [] })));
+    expect(String(error)).toContain("curl: (22) 404");
+    expect(machine.has(`${dockUnits}.service`)).toBe(false);
   }),
 );
