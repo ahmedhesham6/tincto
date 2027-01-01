@@ -204,6 +204,9 @@ paired. The same is true after you revoke the device in the settings of Capy. So
 - The link is in the output of the deploy and in the state of Alchemy, as the link of `T3Code` is. It is not a login: a person who
   opens it can only offer the machine to their own account, and you see that account before you confirm. Do not confirm a link that
   you did not approve. The first deploy after the pairing removes the link from the state.
+- The five minutes start when the deploy makes the link, not when it ends. If other components take long, let `CapyDock` run
+  after them: `host: Tincto.after(tools.host, t3code.url)`. Approve in the five minutes. The question in the terminal then waits for you.
+- `capyConfirm` finds no tmux server? Then the link stopped, or the machine is paired already.
 - On a paired machine, a deploy makes no link. It restarts the service only when `projects` or the service itself changed.
 - A deploy installs the CLI one time. To update it, run `~/.capy/bin/capy dock update` on the machine: that starts the service again.
 - Logs: `journalctl --user -u capy-dock`. State: `~/.capy/bin/capy dock status`.
