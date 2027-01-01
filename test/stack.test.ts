@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMachine } from "../src/testing.ts";
 
@@ -148,6 +148,8 @@ case "$*" in *"pairing create"*) echo '{"credential":"ABC123","pairUrl":"'"$9"'/
 esac`,
   );
   machine.record("capy");
+  // The terminal of the pairing shows the link.
+  machine.bin("tmux", 'echo "https://capy.ai/pair?code=ABC123"');
   // The bb server of this computer answers that the bb machine is active already.
   machine.record(
     "bb",
@@ -194,17 +196,22 @@ esac`,
   const project = `t3 project add ${machine.home}/repos/alpha --title alpha`;
   expect(at("systemctl --user restart t3code")).toBeLessThan(at(project));
   expect(calls.findIndex((call) => call.endsWith(`${machine.home}/repos/alpha`))).toBeLessThan(at(project));
-  // Each repository is a linked folder of the Capy dock, after its clone. The deploy shows the command that pairs the machine.
+  // Each repository is a linked folder of the Capy dock, after its clone. The deploy shows the link that pairs the machine.
   const folder = `capy dock dirs add ${machine.home}/repos/alpha`;
   expect(
     calls.findIndex((call) => call.endsWith(`clone https://github.com/example/alpha.git ${machine.home}/repos/alpha`)),
   ).toBeLessThan(at(folder));
-  expect(first.output).toContain("ssh -t box '~/.capy/bin/capy dock'");
+  expect(first.output).toContain("https://capy.ai/pair?code=ABC123");
+  expect(first.output).toContain("tmux -u -L capy-dock-pair attach");
   // The GitHub login is on the machine before the clones.
   expect(at("gh auth login")).toBeLessThan(at("git -c http.https://github.com/.extraheader"));
   expect(machine.read(".config/mise/config.toml")).toContain('"npm:t3" = "1.2.3"');
 
+  // A person pairs the machine with Capy. Without that, each deploy makes a new link.
+  mkdirSync(join(machine.home, ".capy/dock"), { recursive: true });
+  writeFileSync(join(machine.home, ".capy/dock/credential.json"), '{"token":"t"}');
   const second = await alchemy("deploy");
+  expect(second.output).not.toContain("https://capy.ai/pair");
   expect(second.code).toBe(0);
   expect(onMachine().slice(calls.length)).toEqual([]);
 
